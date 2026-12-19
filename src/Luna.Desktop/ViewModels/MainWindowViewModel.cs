@@ -133,8 +133,13 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!replacing) SelectionLoaded = LoadAsync(value);
     }
 
+    [ObservableProperty] private int additions;
+    [ObservableProperty] private int deletions;
+
     partial void OnCurrentFileChanged(DiffFile? value)
     {
+        Additions = value?.Lines.Count(line => line.Added) ?? 0;
+        Deletions = value?.Lines.Count(line => line.Removed) ?? 0;
         SelectedLine = null;
         Anchor = "";
     }

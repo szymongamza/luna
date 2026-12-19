@@ -22,6 +22,33 @@ public static class TestAppBuilder
 public class ShellTests
 {
     [AvaloniaFact]
+    public void RepositoryAndNotificationControlsUpdatePreferences()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var window = new MainWindow(new SettingsStore(root.FullName));
+        try
+        {
+            window.Show();
+            var vm = (MainWindowViewModel)window.DataContext!;
+            window.FindControl<AtomUI.Controls.LineEdit>("RepositoryInput")!.Text = "owner/project";
+            Assert.Equal("owner/project", vm.Repository);
+            vm.SettingsOpen = true;
+            window.UpdateLayout();
+            var toggle = window.FindControl<AtomUI.Controls.ToggleSwitch>("NewAlerts")!;
+            var previous = vm.NotifyNew;
+            var updates = vm.NotifyUpdates;
+            toggle.SetCurrentValue(AtomUI.Controls.ToggleSwitch.IsCheckedProperty, !previous);
+            Assert.Equal(!previous, vm.NotifyNew);
+            Assert.Equal(updates, vm.NotifyUpdates);
+        }
+        finally
+        {
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public void LargeDiffVirtualizesRowsAndSupportsTextSelection()
     {
         var root = Directory.CreateTempSubdirectory();

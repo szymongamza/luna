@@ -1,10 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:atom="using:AtomUI.Controls"
         xmlns:git="using:Luna.Core.Git"
         xmlns:m="using:Luna.Core.Models"
         xmlns:views="using:Luna.Desktop.Views"
         xmlns:vm="using:Luna.Desktop.ViewModels"
         x:Class="Luna.Desktop.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
+        RequestedThemeVariant="{DynamicResource WorkspaceTheme}"
         Title="Luna · Pull requests" Width="1240" Height="780" MinWidth="800" MinHeight="480"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource InkBrush}">
   <Window.Styles>
@@ -29,14 +31,21 @@
       <Setter Property="Background" Value="{DynamicResource AccentInk}"/>
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="56,*,32">
+  <Grid RowDefinitions="64,*,34">
     <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="20,0">
-      <DockPanel VerticalAlignment="Center">
-        <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Center" Opacity="0.8"/>
-        <Button DockPanel.Dock="Right" Content="Samples" Command="{Binding ShowSamplesCommand}" Margin="0,0,16,0"/>
-        <ToggleButton DockPanel.Dock="Right" Content="Settings" IsChecked="{Binding SettingsOpen, Mode=TwoWay}" Margin="0,0,8,0"/>
-        <TextBlock Text="◐  Luna" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource AccentInk}"/>
-      </DockPanel>
+      <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center" ColumnSpacing="16">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <PathIcon Width="26" Height="26" Foreground="{DynamicResource AccentInk}"
+                    Data="M22,15 A10,10 0 1 1 9,2 A10,10 0 0 0 22,15 Z"/>
+          <TextBlock Text="Luna" FontSize="23" FontWeight="Bold" VerticalAlignment="Center"/>
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding CurrentRepository}" FontWeight="Medium"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Opacity="0.75"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+          <atom:Button ButtonType="Text" Content="Samples" Command="{Binding ShowSamplesCommand}"/>
+          <ToggleButton Content="Settings" IsChecked="{Binding SettingsOpen, Mode=TwoWay}"/>
+        </StackPanel>
+      </Grid>
     </Border>
     <Grid Grid.Row="1" x:Name="Workspace">
       <Grid.ColumnDefinitions>
@@ -47,7 +56,7 @@
         <ColumnDefinition Width="350" MinWidth="260"/>
       </Grid.ColumnDefinitions>
       <Grid Background="{DynamicResource PanelBrush}" RowDefinitions="Auto,*">
-        <StackPanel Margin="12,14" Spacing="8">
+        <StackPanel Margin="14,18,14,10" Spacing="10">
           <TextBlock Classes="label" Text="REPOSITORY"/>
           <ComboBox ItemsSource="{Binding Repositories}" SelectedItem="{Binding SavedRepository, Mode=TwoWay}"
                     PlaceholderText="Saved repositories" HorizontalAlignment="Stretch">
@@ -55,17 +64,27 @@
               <DataTemplate x:DataType="m:RepoConfig"><TextBlock Text="{Binding Name}"/></DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-          <TextBox Text="{Binding Repository}" Watermark="owner/repo" AutomationProperties.Name="GitHub repository"/>
-          <TextBox Text="{Binding ClonePath}" Watermark="Local clone (optional)" AutomationProperties.Name="Local clone path"/>
-          <Button Content="Load / Refresh" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                  Command="{Binding RefreshCommand}"/>
-          <TextBlock Margin="4,12,0,0" Classes="label" Text="{Binding Reviews.Length, StringFormat='OPEN PRS   /   {0}'}"/>
-          <TextBlock Margin="4,0" Classes="title" Text="{Binding CurrentRepository}"/>
+          <atom:LineEdit x:Name="RepositoryInput" Text="{Binding Repository, Mode=TwoWay}" Watermark="owner/repo" AutomationProperties.Name="GitHub repository"/>
+          <atom:LineEdit Text="{Binding ClonePath, Mode=TwoWay}" Watermark="Local clone (optional)" AutomationProperties.Name="Local clone path"/>
+          <atom:Button ButtonType="Primary" Content="Load / Refresh" HorizontalAlignment="Stretch"
+                       IsLoading="{Binding RefreshCommand.IsRunning}" Command="{Binding RefreshCommand}"/>
+          <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,8"/>
+          <DockPanel>
+            <Border DockPanel.Dock="Right" CornerRadius="10" Background="{DynamicResource SelectedBrush}" Padding="8,2">
+              <TextBlock Text="{Binding Reviews.Length}" FontSize="12" Foreground="{DynamicResource AccentInk}"/>
+            </Border>
+            <TextBlock Text="Pull requests" VerticalAlignment="Center" FontWeight="SemiBold"/>
+          </DockPanel>
         </StackPanel>
-        <ListBox x:Name="PullRequests" Grid.Row="1" Background="Transparent" Margin="6,0"
+        <ListBox x:Name="PullRequests" Grid.Row="1" Background="Transparent" Margin="8,0"
                  ItemsSource="{Binding Reviews}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                  SelectionMode="AlwaysSelected">
           <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="CornerRadius" Value="7"/>
+              <Setter Property="Margin" Value="0,2"/>
+              <Setter Property="Padding" Value="12,4"/>
+            </Style>
             <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
               <Setter Property="Background" Value="{DynamicResource SelectedBrush}"/>
             </Style>
@@ -73,7 +92,11 @@
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="m:PullRequestItem">
               <StackPanel Spacing="5" Margin="2,8">
-                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource AccentInk}" FontWeight="SemiBold"/>
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <PathIcon Width="14" Height="14" Foreground="{DynamicResource AccentInk}"
+                            Data="M2,2 H6 V6 H5 V16 H6 V20 H2 V16 H3 V6 H2 Z M9,5 L14,0 V4 H17 Q21,4 21,8 V16 H22 V20 H18 V16 H19 V8 Q19,6 17,6 H14 V10 Z"/>
+                  <TextBlock Text="{Binding Label}" Foreground="{DynamicResource AccentInk}" FontWeight="SemiBold" FontSize="13"/>
+                </StackPanel>
                 <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"/>
               </StackPanel>
             </DataTemplate>
@@ -83,28 +106,35 @@
       <GridSplitter Grid.Column="1" AutomationProperties.Name="Resize pull request list"/>
       <views:DiffView Grid.Column="2" x:Name="Changes"/>
       <GridSplitter Grid.Column="3" AutomationProperties.Name="Resize review pane"/>
-      <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" Padding="20,24">
-        <Grid RowDefinitions="Auto,*,Auto">
-          <StackPanel Spacing="12">
-            <TextBlock Classes="label" Text="REVIEW   /   PHASE 1 OF 4"/>
-            <TextBlock Classes="title" Text="Build understanding"/>
-            <ProgressBar Value="1" Maximum="4" Height="4" Foreground="{DynamicResource AccentInk}"/>
-            <WrapPanel IsEnabled="{Binding !Working}">
-              <Button Content="Fast Review" Command="{Binding FastCommand}" IsEnabled="{Binding CanReview}" Margin="0,0,6,6"/>
-              <Button Content="Deep Review" Command="{Binding DeepCommand}" IsEnabled="{Binding CanDeep}" Margin="0,0,0,6"/>
-            </WrapPanel>
-            <TextBlock IsVisible="{Binding !CanDeep}" Text="Load a complete PR with a mapped clone for Deep Review." FontSize="12" TextWrapping="Wrap" Opacity="0.75"/>
-            <SelectableTextBlock Text="{Binding ReviewStatus}" TextWrapping="Wrap" MaxHeight="72"/>
-            <TextBlock Margin="0,4,0,6" Text="Pull request description" FontWeight="SemiBold"/>
-          </StackPanel>
-          <ScrollViewer Grid.Row="1">
-            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="15"/>
+      <Border x:Name="ReviewPane" Grid.Column="4" Background="{DynamicResource PanelBrush}" Padding="20,24">
+        <Grid RowDefinitions="*,Auto">
+          <ScrollViewer>
+            <StackPanel Spacing="14">
+              <TextBlock Classes="label" Text="REVIEW   /   PHASE 1 OF 4"/>
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="5" Height="4">
+                <Border Background="{DynamicResource AccentInk}" CornerRadius="2"/>
+                <Border Grid.Column="1" Background="{DynamicResource DividerBrush}" CornerRadius="2"/>
+                <Border Grid.Column="2" Background="{DynamicResource DividerBrush}" CornerRadius="2"/>
+                <Border Grid.Column="3" Background="{DynamicResource DividerBrush}" CornerRadius="2"/>
+              </Grid>
+              <TextBlock Classes="title" Text="Build understanding"/>
+              <StackPanel Spacing="8" IsEnabled="{Binding !Working}">
+                <atom:Button ButtonType="Primary" Content="Fast Review" HorizontalAlignment="Stretch" Command="{Binding FastCommand}" IsEnabled="{Binding CanReview}"/>
+                <atom:Button Content="Deep Review" HorizontalAlignment="Stretch" Command="{Binding DeepCommand}" IsEnabled="{Binding CanDeep}"/>
+              </StackPanel>
+              <TextBlock IsVisible="{Binding !CanDeep}" Text="Load a complete PR with a mapped clone for Deep Review." FontSize="12" TextWrapping="Wrap" Opacity="0.75"/>
+              <SelectableTextBlock Text="{Binding ReviewStatus}" TextWrapping="Wrap" MaxHeight="72"/>
+              <Border Height="1" Background="{DynamicResource DividerBrush}"/>
+              <TextBlock Text="Pull request description" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding Description}" TextWrapping="Wrap" LineHeight="22"/>
+            </StackPanel>
           </ScrollViewer>
-          <StackPanel Grid.Row="2" Spacing="8" Margin="0,12">
+          <StackPanel Grid.Row="1" Spacing="8" Margin="0,12,0,0">
+            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,0,0,8"/>
             <TextBlock Classes="label" Text="PINNED LINE"/>
             <TextBlock Text="Select a line in the diff" IsVisible="{Binding Anchor, Converter={x:Static StringConverters.IsNullOrEmpty}}" Opacity="0.7"/>
             <DockPanel IsVisible="{Binding Review, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <Button Content="Save pin" Command="{Binding SavePinCommand}" IsEnabled="{Binding Anchor, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              <atom:Button Content="Save pin" Command="{Binding SavePinCommand}" IsEnabled="{Binding Anchor, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
               <TextBlock Text="{Binding Review.Pins.Length, StringFormat='{}{0} saved'}" Margin="10,0" VerticalAlignment="Center"/>
             </DockPanel>
             <TextBlock x:Name="LinePin" Text="{Binding Anchor}" TextWrapping="Wrap" Foreground="{DynamicResource AccentInk}"/>
@@ -112,21 +142,27 @@
         </Grid>
       </Border>
     </Grid>
-    <Border Grid.Row="1" HorizontalAlignment="Right" Width="390" IsVisible="{Binding SettingsOpen}"
+    <Border Grid.Row="1" HorizontalAlignment="Right" Width="{Binding #ReviewPane.Bounds.Width}" MinWidth="300" IsVisible="{Binding SettingsOpen}"
             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" Padding="18">
       <ScrollViewer>
-        <StackPanel Spacing="8">
+        <StackPanel Spacing="14">
           <TextBlock Classes="title" Text="Monitoring"/>
           <TextBlock Text="Refresh every (minutes)"/>
           <NumericUpDown Minimum="1" Maximum="120" FormatString="0" Value="{Binding RefreshMinutes, Mode=TwoWay}"/>
-          <CheckBox Content="New pull requests" IsChecked="{Binding NotifyNew, Mode=TwoWay}"/>
-          <CheckBox Content="Updates to reviewed pull requests" IsChecked="{Binding NotifyUpdates, Mode=TwoWay}"/>
+          <DockPanel>
+            <atom:ToggleSwitch x:Name="NewAlerts" DockPanel.Dock="Right" AutomationProperties.Name="New pull requests" IsChecked="{Binding NotifyNew, Mode=TwoWay}"/>
+            <TextBlock Text="New pull requests" VerticalAlignment="Center"/>
+          </DockPanel>
+          <DockPanel>
+            <atom:ToggleSwitch DockPanel.Dock="Right" AutomationProperties.Name="Reviewed PR updates" IsChecked="{Binding NotifyUpdates, Mode=TwoWay}"/>
+            <TextBlock Text="Reviewed PR updates" VerticalAlignment="Center"/>
+          </DockPanel>
           <TextBlock Text="Alerts keep polling active while Luna is minimized." TextWrapping="Wrap"/>
           <TextBlock Classes="title" Text="Repositories" Margin="0,10,0,0"/>
-          <Button Content="Find my repositories" Command="{Binding DiscoverCommand}"/>
+          <atom:Button Content="Find my repositories" Command="{Binding DiscoverCommand}"/>
           <ComboBox ItemsSource="{Binding Available}" SelectedItem="{Binding Discovered, Mode=TwoWay}" PlaceholderText="Choose a repository" HorizontalAlignment="Stretch"/>
-          <Button Content="Forget repository in input" Command="{Binding ForgetCommand}"/>
-          <TextBlock Text="{Binding MonitorStatus}" TextWrapping="Wrap"/>
+          <atom:Button IsDanger="True" Content="Forget repository in input" Command="{Binding ForgetCommand}"/>
+          <TextBlock IsVisible="{Binding MonitorStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding MonitorStatus}" TextWrapping="Wrap"/>
           <TextBlock Classes="title" Text="Managed worktrees" Margin="0,10,0,0"/>
           <ComboBox ItemsSource="{Binding Managed}" SelectedItem="{Binding CleanupTarget, Mode=TwoWay}" PlaceholderText="No active worktrees" HorizontalAlignment="Stretch">
             <ComboBox.ItemTemplate>
@@ -134,14 +170,17 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
           <SelectableTextBlock Text="{Binding TreePath}" TextWrapping="Wrap"/>
-          <Button Content="Remove clean worktree" IsVisible="{Binding CleanupTarget, Converter={x:Static ObjectConverters.IsNotNull}}" IsEnabled="{Binding !Working}" Command="{Binding CleanupCommand}"/>
+          <atom:Button IsDanger="True" Content="Remove clean worktree" IsVisible="{Binding CleanupTarget, Converter={x:Static ObjectConverters.IsNotNull}}" IsEnabled="{Binding !Working}" Command="{Binding CleanupCommand}"/>
           <TextBlock Text="{Binding ReviewStatus}" TextWrapping="Wrap"/>
         </StackPanel>
       </ScrollViewer>
     </Border>
     <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="18,0">
-      <TextBlock VerticalAlignment="Center" FontSize="12" Opacity="0.8"
-                 Text="Select a pull request to inspect its changes. Drag a divider or focus it and use the arrow keys to resize."/>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="{Binding Status}" ToolTip.Tip="{Binding Status}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12"/>
+        <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="12" Opacity="0.75"
+                   Text="Focus a divider and use ← → to resize"/>
+      </Grid>
     </Border>
   </Grid>
 </Window>

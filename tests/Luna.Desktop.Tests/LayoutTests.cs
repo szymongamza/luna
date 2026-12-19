@@ -15,6 +15,18 @@ public class LayoutTests
     }
 
     [Fact]
+    public void CountsOnlyChangedLinesInTheCurrentFile()
+    {
+        using var vm = new MainWindowViewModel();
+        Assert.Equal((1, 1), (vm.Additions, vm.Deletions));
+        vm.CurrentFile = new DiffFile("next.cs", null,
+            [new(1, 1, " context"), new(null, 2, "+added"), new(null, 3, "+more")], false, false);
+        Assert.Equal((2, 0), (vm.Additions, vm.Deletions));
+        vm.CurrentFile = null;
+        Assert.Equal((0, 0), (vm.Additions, vm.Deletions));
+    }
+
+    [Fact]
     public void SelectingAnotherFixtureUpdatesReview()
     {
         using var vm = new MainWindowViewModel();
