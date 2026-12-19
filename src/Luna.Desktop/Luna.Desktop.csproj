@@ -5,7 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Luna.Core/Luna.Core.csproj" />
+    <PackageReference Include="Avalonia" Version="11.3.9" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.9" />
+    <PackageReference Include="AtomUI" Version="5.0.2" />
     <!-- Patched D-Bus dependency for Avalonia X11 (GHSA-xrw6-gwf8-vvr9). -->
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.9" />

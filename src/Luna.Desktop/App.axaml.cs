@@ -1,9 +1,12 @@
-using Avalonia;
+using AtomUI.Controls;
+using AtomUI.Theme;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia;
 using Luna.Desktop.Theme;
 using Luna.Desktop.Views;
 
@@ -13,11 +16,16 @@ public partial class App : Application
 {
     private Palette? custom;
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        this.UseAtomUI(builder => builder.UseOSSControls());
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
-        ActualThemeVariantChanged += (_, _) => UpdateBrushes();
+        if (PlatformSettings is { } platform)
+            platform.ColorValuesChanged += (_, _) => UpdateBrushes();
         UpdateBrushes();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -26,8 +34,6 @@ public partial class App : Application
             adapter.Start(palette => Dispatcher.UIThread.Post(() =>
             {
                 custom = palette;
-                RequestedThemeVariant = palette == null ? ThemeVariant.Default :
-                    palette.Dark ? ThemeVariant.Dark : ThemeVariant.Light;
                 UpdateBrushes();
             }));
             desktop.Exit += (_, _) => adapter.Dispose();
@@ -38,9 +44,15 @@ public partial class App : Application
 
     private void UpdateBrushes()
     {
-        var colors = custom ?? (ActualThemeVariant == ThemeVariant.Dark
-            ? new Palette(true, "#14171e", "#1b202b", "#e0e6f0", "#a9acff", "#303650", "#353c49", "#87dbb2", "#fa979d")
-            : new Palette(false, "#ffffff", "#f5f6fa", "#202634", "#5142b3", "#e6e5fa", "#dce0ea", "#14643e", "#ac2839"));
+        // AtomUI owns RequestedThemeVariant and uses named variants for dark mode.
+        var dark = custom?.Dark ?? (PlatformSettings?.GetColorValues().ThemeVariant == PlatformThemeVariant.Dark);
+        Styles.OfType<IThemeManager>().Single().IsDarkThemeMode = dark;
+        // Give Fluent controls and AvaloniaEdit a platform variant beneath the AtomUI resources.
+        Resources["WorkspaceTheme"] = new ThemeVariant(ActualThemeVariant.Key,
+            dark ? ThemeVariant.Dark : ThemeVariant.Light);
+        var colors = custom ?? (dark
+            ? new Palette(true, "#14171e", "#1b202b", "#e0e6f0", "#79b6ff", "#203857", "#353c49", "#87dbb2", "#fa979d")
+            : new Palette(false, "#ffffff", "#f5f6fa", "#202634", "#135ec2", "#e3efff", "#dce0ea", "#14643e", "#ac2839"));
         void Set(string key, string hex) => Resources[key] = new SolidColorBrush(Color.Parse(hex));
         Set("CanvasBrush", colors.Background);
         Set("PanelBrush", colors.Surface);
@@ -48,6 +60,8 @@ public partial class App : Application
         Set("AccentInk", colors.Accent);
         Set("DividerBrush", colors.Border);
         Set("SelectedBrush", colors.Selection);
+        Resources["AddBackground"] = new SolidColorBrush(Color.Parse(colors.Added), 0.11);
+        Resources["DeleteBackground"] = new SolidColorBrush(Color.Parse(colors.Removed), 0.11);
         Set("AddInk", colors.Added);
         Set("DeleteInk", colors.Removed);
     }
