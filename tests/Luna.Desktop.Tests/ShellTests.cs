@@ -3,6 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Luna.Core.Storage;
+using Luna.Core.Models;
+using Luna.Desktop.ViewModels;
+using Avalonia.Controls.Primitives;
+using AvaloniaEdit;
 using Luna.Desktop.Views;
 
 [assembly: AvaloniaTestApplication(typeof(Luna.Desktop.Tests.TestAppBuilder))]
@@ -18,6 +22,46 @@ public static class TestAppBuilder
 public class ShellTests
 {
     [AvaloniaFact]
+    public void LargeDiffVirtualizesRowsAndSupportsTextSelection()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var window = new MainWindow(new SettingsStore(root.FullName));
+        try
+        {
+            window.Show();
+            var vm = (MainWindowViewModel)window.DataContext!;
+            var view = window.FindControl<DiffView>("Changes")!;
+            var list = view.FindControl<ListBox>("DiffLines")!;
+            var file = new DiffFile("src/Large.cs", null, Enumerable.Range(1, 20000)
+                .Select(i => new DiffLine(null, i, $"+line {i}")).ToArray(), false, false);
+            vm.Files = [file];
+            vm.CurrentFile = file;
+            window.UpdateLayout();
+            list.ScrollIntoView(19999);
+            window.UpdateLayout();
+            Assert.InRange(list.GetRealizedContainers().Count(), 1, 200);
+            list.SelectedIndex = 19999;
+            Assert.Equal("src/Large.cs · new line 20000", vm.Anchor);
+            var toggle = view.FindControl<ToggleButton>("Raw")!;
+            toggle.IsChecked = true;
+            toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            var editor = view.FindControl<TextEditor>("Editor")!;
+            Assert.True(editor.IsReadOnly);
+            Assert.Equal(20000, editor.Document.LineCount);
+            editor.Select(0, 7);
+            Assert.Equal("+line 1", editor.SelectedText);
+            editor.TextArea.Caret.Line = 15000;
+            Assert.Equal("src/Large.cs · new line 15000", vm.Anchor);
+        }
+        finally
+        {
+            window.Close();
+            root.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
     public void PinsBothSidesAndClearsPinOnNavigation()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -26,7 +70,7 @@ public class ShellTests
         {
             window.Show();
             var requests = window.FindControl<ListBox>("PullRequests")!;
-            var lines = window.FindControl<ListBox>("DiffLines")!;
+            var lines = window.FindControl<DiffView>("Changes")!.FindControl<ListBox>("DiffLines")!;
             var pin = window.FindControl<TextBlock>("LinePin")!;
             lines.SelectedIndex = 1;
             Assert.Equal("src/Client.cs · old line 12", pin.Text);

@@ -23,6 +23,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private PullRequestItem[] reviews = [];
     [ObservableProperty] private PullRequestItem? selected;
     [ObservableProperty] private DiffFile[] files = [];
+    [ObservableProperty] private FileNode[] tree = [];
+    partial void OnFilesChanged(DiffFile[] value) => Tree = FileNode.Build(value);
     [ObservableProperty] private DiffFile? currentFile;
     [ObservableProperty] private DiffLine? selectedLine;
     [ObservableProperty] private string anchor = "";
@@ -33,9 +35,18 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public MainWindowViewModel() : this(new GhCliClient(), new()) { }
 
-    public MainWindowViewModel(IGitHubClient client, Settings settings)
+    public MainWindowViewModel(IGitHubClient client, Settings settings, string? dataRoot = null)
     {
         this.client = client;
+        tracker = new(dataRoot);
+        sessions = new(dataRoot);
+        worktrees = new(dataRoot);
+        NotifyNew = settings.NotifyNew;
+        NotifyUpdates = settings.NotifyUpdates;
+        RefreshMinutes = settings.RefreshMinutes;
+        newEpoch = settings.NewEpoch;
+        updateEpoch = settings.UpdateEpoch;
+        ReloadTrees();
         Repositories = settings.Repositories;
         ShowSamples();
         if (Repositories.FirstOrDefault() is { } saved) UseRepository(saved);
@@ -60,7 +71,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         RefreshCommand.Cancel();
         active = null;
         CurrentRepository = "luna / demo";
-        Status = "Sample data · Offline";
+        Status = Repositories.Length == 0 ? "Sample data · Offline" : "Samples · Monitoring saved repos";
         SavedRepository = null;
         Repository = ClonePath = "";
         Replace([
@@ -76,6 +87,13 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, cancellation);
         var name = Repository.Trim();
         var clone = ClonePath.Trim();
+        if (DateTimeOffset.UtcNow < retryAfter)
+        {
+            Status = "GitHub rate limit · Paused";
+            return;
+        }
+        try { await refreshGate.WaitAsync(request.Token); }
+        catch (OperationCanceledException) { return; }
         Status = "Refreshing…";
         try
         {
@@ -88,13 +106,16 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             Status = $"Updated {DateTime.Now:t}";
             Replace(items, keep);
             await SelectionLoaded;
+            await ObserveAsync(name, items, request.Token);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) when (IsRequestError(ex))
         {
+            if (ex is RateLimitException) retryAfter = DateTimeOffset.UtcNow.AddHours(1);
             Status = "Refresh failed · Previous results";
             Message = ErrorText(ex);
         }
+        finally { refreshGate.Release(); }
     }
 
     private void Replace(PullRequestItem[] items, int? keep)
@@ -127,6 +148,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task LoadAsync(PullRequestItem? item)
     {
         loading?.Cancel();
+        snapshot = null;
+        Review = null;
+        CanReview = CanDeep = false;
+        ReviewStatus = "";
         CurrentFile = null;
         Files = [];
         Description = Revision = "";
@@ -142,6 +167,9 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             var snapshot = active == null ? Sample(item) : await client.FetchAsync(active, item, request.Token);
             if (request.IsCancellationRequested) return;
+            this.snapshot = snapshot;
+            CanReview = !snapshot.IsPartial && snapshot.Files.Length > 0;
+            CanDeep = CanReview && Repositories.Any(r => r.Name == active && r.ClonePath != null);
             Revision = $"@{snapshot.Author}  ·  {item.HeadRefOid[..Math.Min(8, item.HeadRefOid.Length)]} → {snapshot.Revision.BaseBranch}";
             Description = string.IsNullOrWhiteSpace(snapshot.Body) ? "No description provided." : snapshot.Body;
             Files = snapshot.Files;
@@ -152,6 +180,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) when (IsRequestError(ex))
         {
+            if (ex is RateLimitException) retryAfter = DateTimeOffset.UtcNow.AddHours(1);
             if (!request.IsCancellationRequested) Message = ErrorText(ex);
         }
         finally
@@ -161,7 +190,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     private static bool IsRequestError(Exception ex) =>
-        ex is IOException or InvalidDataException or TimeoutException or System.Text.Json.JsonException;
+        ex is IOException or UnauthorizedAccessException or InvalidDataException or TimeoutException or System.Text.Json.JsonException;
 
     private static string ErrorText(Exception ex) => ex is System.Text.Json.JsonException
         ? "Unexpected GitHub response." : ex.Message;
