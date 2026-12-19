@@ -56,6 +56,15 @@ public class GitWorktreeManagerTests
             Assert.Empty(manager.List());
             Assert.False(Directory.Exists(manager.DirectoryFor(tree)));
         }
-        finally { root.Delete(true); }
+        finally
+        {
+            // Git marks loose objects read-only. Windows refuses to delete those files.
+            if (OperatingSystem.IsWindows())
+            {
+                foreach (var file in root.EnumerateFiles("*", SearchOption.AllDirectories))
+                    if (file.IsReadOnly) file.IsReadOnly = false;
+            }
+            root.Delete(true);
+        }
     }
 }
