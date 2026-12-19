@@ -1,0 +1,21 @@
+name: Build and test
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet restore Luna.slnx
+      - run: dotnet build Luna.slnx -c Release --no-restore
+      - run: dotnet test Luna.slnx -c Release --no-build --no-restore

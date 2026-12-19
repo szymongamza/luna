@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Luna.Core/Luna.Core.csproj" />
+    <Project Path="src/Luna.Desktop/Luna.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Luna.Core.Tests/Luna.Core.Tests.csproj" />
+    <Project Path="tests/Luna.Desktop.Tests/Luna.Desktop.Tests.csproj" />
+  </Folder>
+</Solution>

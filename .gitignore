@@ -1,0 +1,19 @@
+# .NET build and test output
+[Bb]in/
+[Oo]bj/
+TestResults/
+artifacts/
+
+# Local IDE settings
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local workspace configuration and credentials
+.aws/
+.agents/
+.codex/
+.env
+.env.*
+!.env.example
