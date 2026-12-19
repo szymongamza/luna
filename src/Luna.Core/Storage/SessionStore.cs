@@ -20,6 +20,28 @@ public sealed class SessionStore(string? root = null)
         return session;
     }
 
+    public HashSet<int> ReviewedNumbers(Repository repository, string account)
+    {
+        var numbers = new HashSet<int>();
+        var directory = Path.Combine(root ?? JsonStore.Root, "sessions");
+        if (!Directory.Exists(directory)) return numbers;
+        foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
+        {
+            try
+            {
+                var session = JsonStore.Read<ReviewSession>(path);
+                if (session?.Key.Repository == repository && session.Key.Account == account &&
+                    (session.Phase == ReviewPhase.Verdict || session.Status == Publication.Published))
+                    numbers.Add(session.Key.Number);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException)
+            {
+                // A damaged record must not suppress alerts for unrelated reviews.
+            }
+        }
+        return numbers;
+    }
+
     public void Save(ReviewSession session) => JsonStore.Write(FileFor(session.Key), session);
     public void Delete(SessionKey key)
     {

@@ -26,13 +26,24 @@ public partial class MainWindow : Window
             Title = "Luna · Settings unreadable · Using defaults";
         }
 
-        var model = new MainWindowViewModel(new Luna.Core.GitHub.GhCliClient(), settings);
+        var model = new MainWindowViewModel(new Luna.Core.GitHub.GhCliClient(), settings, store.DataRoot);
         DataContext = model;
-        Closed += (_, _) => model.Dispose();
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        timer.Tick += async (_, _) => await model.PollAsync(IsActive, DateTimeOffset.UtcNow);
+        Activated += async (_, _) =>
+        {
+            if (ready) await model.PollAsync(true, DateTimeOffset.UtcNow);
+        };
+        Closed += (_, _) =>
+        {
+            timer.Stop();
+            model.Dispose();
+        };
         Opened += (_, _) =>
         {
             Fit(settings);
             ready = true;
+            timer.Start();
         };
         SizeChanged += (_, _) =>
         {
@@ -41,7 +52,7 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             if (!ready) return;
-            try { store.Save(Current() with { Repositories = model.Repositories }); }
+            try { store.Save(model.Preferences(Current())); }
             catch (Exception ex) when (IsStorageError(ex))
             {
                 Console.Error.WriteLine("Unable to save Luna settings. Existing data was preserved.");

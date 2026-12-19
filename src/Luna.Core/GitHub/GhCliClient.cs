@@ -1,3 +1,4 @@
+using Luna.Core.Monitoring;
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,7 +10,9 @@ using Luna.Core.Review;
 
 namespace Luna.Core.GitHub;
 
-public sealed class GhCliClient : IGitHubClient
+public sealed class RateLimitException() : IOException("GitHub rate limit reached. Automatic refresh paused for one hour.");
+
+public sealed class GhCliClient : IGitHubClient, IRepositoryDirectory
 {
     private readonly Func<string[], CancellationToken, Task<ProcessResult>> run;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -41,13 +44,31 @@ public sealed class GhCliClient : IGitHubClient
         token.ThrowIfCancellationRequested();
         if (result.ExitCode == 0) return result.Output;
         if (result.Error.Contains("rate limit", StringComparison.OrdinalIgnoreCase))
-            throw new IOException("GitHub rate limit reached. Try again later.");
+            throw new RateLimitException();
         throw new IOException(result.ExitCode == 4 ? "Sign in with gh auth login." :
             "GitHub request failed. Check connectivity, repository access and gh auth status.");
     }
 
     private static T Parse<T>(string text) =>
         JsonSerializer.Deserialize<T>(text, Json) ?? throw new InvalidDataException("Missing GitHub response.");
+
+    public async Task<string[]> DiscoverAsync(CancellationToken token)
+    {
+        var data = await ReadAsync(["repo", "list", "--limit", "100", "--json", "nameWithOwner"], token);
+        return Parse<JsonElement[]>(data).Select(r => r.GetProperty("nameWithOwner").GetString()!).ToArray();
+    }
+
+    public async Task<WatchIdentity> IdentifyAsync(string repository, CancellationToken token)
+    {
+        Target(repository);
+        var parts = repository.Split('/');
+        const string query = "query($owner:String!,$name:String!){viewer{login} repository(owner:$owner,name:$name){id}}";
+        var response = await ReadAsync(["api", "graphql", "--hostname", "github.com", "-f", $"query={query}",
+            "-f", $"owner={parts[0]}", "-f", $"name={parts[1]}"], token);
+        var data = Parse<JsonElement>(response).GetProperty("data");
+        return new(data.GetProperty("viewer").GetProperty("login").GetString()!,
+            data.GetProperty("repository").GetProperty("id").GetString()!);
+    }
 
     public async Task<PullRequestItem[]> ListAsync(string repository, CancellationToken token)
     {

@@ -1,6 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:git="using:Luna.Core.Git"
         xmlns:m="using:Luna.Core.Models"
+        xmlns:views="using:Luna.Desktop.Views"
         xmlns:vm="using:Luna.Desktop.ViewModels"
         x:Class="Luna.Desktop.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
         Title="Luna · Pull requests" Width="1240" Height="780" MinWidth="800" MinHeight="480"
@@ -32,6 +34,7 @@
       <DockPanel VerticalAlignment="Center">
         <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Center" Opacity="0.8"/>
         <Button DockPanel.Dock="Right" Content="Samples" Command="{Binding ShowSamplesCommand}" Margin="0,0,16,0"/>
+        <ToggleButton DockPanel.Dock="Right" Content="Settings" IsChecked="{Binding SettingsOpen, Mode=TwoWay}" Margin="0,0,8,0"/>
         <TextBlock Text="◐  Luna" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource AccentInk}"/>
       </DockPanel>
     </Border>
@@ -78,45 +81,7 @@
         </ListBox>
       </Grid>
       <GridSplitter Grid.Column="1" AutomationProperties.Name="Resize pull request list"/>
-      <Grid Grid.Column="2" Margin="16,20" RowDefinitions="Auto,*">
-        <StackPanel Spacing="8" Margin="0,0,0,10">
-          <TextBlock Classes="label" Text="{Binding Files.Length, StringFormat='CHANGED FILES   /   {0}'}"/>
-          <TextBlock Classes="title" Text="{Binding Selected.Title}" MaxLines="3" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Text="{Binding Revision}" Opacity="0.8" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" Foreground="{DynamicResource AccentInk}"/>
-          <ComboBox ItemsSource="{Binding Files}" SelectedItem="{Binding CurrentFile, Mode=TwoWay}"
-                    PlaceholderText="Changed files" HorizontalAlignment="Stretch">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="m:DiffFile"><TextBlock Text="{Binding Label}"/></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-        </StackPanel>
-        <ListBox x:Name="DiffLines" Grid.Row="1" ItemsSource="{Binding CurrentFile.Lines}" SelectedItem="{Binding SelectedLine, Mode=TwoWay}"
-                 Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto">
-          <ListBox.Styles>
-            <Style Selector="ListBoxItem">
-              <Setter Property="Padding" Value="2,1"/>
-              <Setter Property="MinHeight" Value="24"/>
-            </Style>
-            <Style Selector="TextBlock.code">
-              <Setter Property="FontFamily" Value="Consolas,DejaVu Sans Mono"/>
-              <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-            </Style>
-            <Style Selector="TextBlock.added"><Setter Property="Foreground" Value="{DynamicResource AddInk}"/></Style>
-            <Style Selector="TextBlock.removed"><Setter Property="Foreground" Value="{DynamicResource DeleteInk}"/></Style>
-          </ListBox.Styles>
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="m:DiffLine">
-              <Grid ColumnDefinitions="48,48,Auto" ColumnSpacing="8">
-                <TextBlock Classes="code" Text="{Binding OldLine}" TextAlignment="Right" Opacity="0.65"/>
-                <TextBlock Grid.Column="1" Classes="code" Text="{Binding NewLine}" TextAlignment="Right" Opacity="0.65"/>
-                <TextBlock Grid.Column="2" Classes="code" Classes.added="{Binding Added}"
-                           Classes.removed="{Binding Removed}" Text="{Binding Text}"/>
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </Grid>
+      <views:DiffView Grid.Column="2" x:Name="Changes"/>
       <GridSplitter Grid.Column="3" AutomationProperties.Name="Resize review pane"/>
       <Border Grid.Column="4" Background="{DynamicResource PanelBrush}" Padding="20,24">
         <Grid RowDefinitions="Auto,*,Auto">
@@ -124,7 +89,13 @@
             <TextBlock Classes="label" Text="REVIEW   /   PHASE 1 OF 4"/>
             <TextBlock Classes="title" Text="Build understanding"/>
             <ProgressBar Value="1" Maximum="4" Height="4" Foreground="{DynamicResource AccentInk}"/>
-            <TextBlock Margin="0,14,0,10" Text="Pull request description" FontWeight="SemiBold"/>
+            <WrapPanel IsEnabled="{Binding !Working}">
+              <Button Content="Fast Review" Command="{Binding FastCommand}" IsEnabled="{Binding CanReview}" Margin="0,0,6,6"/>
+              <Button Content="Deep Review" Command="{Binding DeepCommand}" IsEnabled="{Binding CanDeep}" Margin="0,0,0,6"/>
+            </WrapPanel>
+            <TextBlock IsVisible="{Binding !CanDeep}" Text="Load a complete PR with a mapped clone for Deep Review." FontSize="12" TextWrapping="Wrap" Opacity="0.75"/>
+            <SelectableTextBlock Text="{Binding ReviewStatus}" TextWrapping="Wrap" MaxHeight="72"/>
+            <TextBlock Margin="0,4,0,6" Text="Pull request description" FontWeight="SemiBold"/>
           </StackPanel>
           <ScrollViewer Grid.Row="1">
             <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="15"/>
@@ -132,11 +103,42 @@
           <StackPanel Grid.Row="2" Spacing="8" Margin="0,12">
             <TextBlock Classes="label" Text="PINNED LINE"/>
             <TextBlock Text="Select a line in the diff" IsVisible="{Binding Anchor, Converter={x:Static StringConverters.IsNullOrEmpty}}" Opacity="0.7"/>
+            <DockPanel IsVisible="{Binding Review, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Button Content="Save pin" Command="{Binding SavePinCommand}" IsEnabled="{Binding Anchor, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              <TextBlock Text="{Binding Review.Pins.Length, StringFormat='{}{0} saved'}" Margin="10,0" VerticalAlignment="Center"/>
+            </DockPanel>
             <TextBlock x:Name="LinePin" Text="{Binding Anchor}" TextWrapping="Wrap" Foreground="{DynamicResource AccentInk}"/>
           </StackPanel>
         </Grid>
       </Border>
     </Grid>
+    <Border Grid.Row="1" HorizontalAlignment="Right" Width="390" IsVisible="{Binding SettingsOpen}"
+            Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" Padding="18">
+      <ScrollViewer>
+        <StackPanel Spacing="8">
+          <TextBlock Classes="title" Text="Monitoring"/>
+          <TextBlock Text="Refresh every (minutes)"/>
+          <NumericUpDown Minimum="1" Maximum="120" FormatString="0" Value="{Binding RefreshMinutes, Mode=TwoWay}"/>
+          <CheckBox Content="New pull requests" IsChecked="{Binding NotifyNew, Mode=TwoWay}"/>
+          <CheckBox Content="Updates to reviewed pull requests" IsChecked="{Binding NotifyUpdates, Mode=TwoWay}"/>
+          <TextBlock Text="Alerts keep polling active while Luna is minimized." TextWrapping="Wrap"/>
+          <TextBlock Classes="title" Text="Repositories" Margin="0,10,0,0"/>
+          <Button Content="Find my repositories" Command="{Binding DiscoverCommand}"/>
+          <ComboBox ItemsSource="{Binding Available}" SelectedItem="{Binding Discovered, Mode=TwoWay}" PlaceholderText="Choose a repository" HorizontalAlignment="Stretch"/>
+          <Button Content="Forget repository in input" Command="{Binding ForgetCommand}"/>
+          <TextBlock Text="{Binding MonitorStatus}" TextWrapping="Wrap"/>
+          <TextBlock Classes="title" Text="Managed worktrees" Margin="0,10,0,0"/>
+          <ComboBox ItemsSource="{Binding Managed}" SelectedItem="{Binding CleanupTarget, Mode=TwoWay}" PlaceholderText="No active worktrees" HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="git:ManagedTree"><TextBlock Text="{Binding Label}"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <SelectableTextBlock Text="{Binding TreePath}" TextWrapping="Wrap"/>
+          <Button Content="Remove clean worktree" IsVisible="{Binding CleanupTarget, Converter={x:Static ObjectConverters.IsNotNull}}" IsEnabled="{Binding !Working}" Command="{Binding CleanupCommand}"/>
+          <TextBlock Text="{Binding ReviewStatus}" TextWrapping="Wrap"/>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
     <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="18,0">
       <TextBlock VerticalAlignment="Center" FontSize="12" Opacity="0.8"
                  Text="Select a pull request to inspect its changes. Drag a divider or focus it and use the arrow keys to resize."/>
